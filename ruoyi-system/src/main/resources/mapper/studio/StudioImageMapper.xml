@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.studio.StudioImageMapper">
+    <select id="countImageReferences" resultType="int">
+        select
+          (select count(*) from studio_site where right(hero_image_url, length(#{resource})) = #{resource} or right(logo_url, length(#{resource})) = #{resource})
+          + (select count(*) from studio_project where right(image_url, length(#{resource})) = #{resource})
+          + (select count(*) from studio_member where right(image_url, length(#{resource})) = #{resource})
+          + (select count(*) from studio_competition where right(image_url, length(#{resource})) = #{resource})
+          + (select count(*) from studio_platform where right(image_url, length(#{resource})) = #{resource})
+          + (select count(*) from sys_user where right(avatar, length(#{resource})) = #{resource})
+    </select>
+</mapper>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.studio.StudioSiteMapper">
+    <resultMap id="record" type="com.ruoyi.system.domain.studio.StudioSite">
+        <id property="id" column="id" />
+        <result property="schoolName" column="school_name" />
+        <result property="studioName" column="studio_name" />
+        <result property="englishName" column="english_name" />
+        <result property="kicker" column="kicker" />
+        <result property="intro" column="intro" />
+        <result property="prompt" column="prompt" />
+        <result property="contextText" column="context_text" />
+        <result property="outputText" column="output_text" />
+        <result property="heroImageUrl" column="hero_image_url" />
+        <result property="heroImageAlt" column="hero_image_alt" />
+        <result property="logoUrl" column="logo_url" />
+        <result property="status" column="status" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+    <sql id="columns">`id`, `school_name`, `studio_name`, `english_name`, `kicker`, `intro`, `prompt`, `context_text`, `output_text`, `hero_image_url`, `hero_image_alt`, `logo_url`, `status`, `create_by`, `create_time`, `update_by`, `update_time`</sql>
+    <select id="selectById" resultMap="record">
+        select <include refid="columns"/> from studio_site where id = #{id}
+    </select>
+    <select id="selectList" resultMap="record">
+        select <include refid="columns"/> from studio_site
+        <where>
+            <if test="studioName != null and studioName != ''">`studio_name` like concat('%', #{studioName}, '%')</if>
+            <if test="status != null and status != ''">and status = #{status}</if>
+
+        </where>
+        order by id
+    </select>
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        insert into studio_site (`id`, `school_name`, `studio_name`, `english_name`, `kicker`, `intro`, `prompt`, `context_text`, `output_text`, `hero_image_url`, `hero_image_alt`, `logo_url`, `status`, `create_by`, create_time)
+        values (#{id}, #{schoolName}, #{studioName}, #{englishName}, #{kicker}, #{intro}, #{prompt}, #{contextText}, #{outputText}, #{heroImageUrl}, #{heroImageAlt}, #{logoUrl}, #{status}, #{createBy}, sysdate())
+    </insert>
+    <update id="update">
+        update studio_site set `school_name` = #{schoolName}, `studio_name` = #{studioName}, `english_name` = #{englishName}, `kicker` = #{kicker}, `intro` = #{intro}, `prompt` = #{prompt}, `context_text` = #{contextText}, `output_text` = #{outputText}, `hero_image_url` = #{heroImageUrl}, `hero_image_alt` = #{heroImageAlt}, `logo_url` = #{logoUrl}, `status` = #{status}, `update_by` = #{updateBy}, `update_time` = sysdate()
+        where id = #{id}
+    </update>
+    <delete id="deleteByIds">
+        delete from studio_site where id in <foreach item="id" collection="ids" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+</mapper>

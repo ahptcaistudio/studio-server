@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.studio.StudioProjectMapper">
+    <resultMap id="record" type="com.ruoyi.system.domain.studio.StudioProject">
+        <id property="id" column="id" />
+        <result property="title" column="title" />
+        <result property="englishName" column="english_name" />
+        <result property="label" column="label" />
+        <result property="description" column="description" />
+        <result property="detailOneLabel" column="detail_one_label" />
+        <result property="detailOneValue" column="detail_one_value" />
+        <result property="detailTwoLabel" column="detail_two_label" />
+        <result property="detailTwoValue" column="detail_two_value" />
+        <result property="imageUrl" column="image_url" />
+        <result property="imageAlt" column="image_alt" />
+        <result property="status" column="status" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+    <sql id="columns">`id`, `title`, `english_name`, `label`, `description`, `detail_one_label`, `detail_one_value`, `detail_two_label`, `detail_two_value`, `image_url`, `image_alt`, `status`, `create_by`, `create_time`, `update_by`, `update_time`</sql>
+    <select id="selectById" resultMap="record">
+        select <include refid="columns"/> from studio_project where id = #{id}
+    </select>
+    <select id="selectList" resultMap="record">
+        select <include refid="columns"/> from studio_project
+        <where>
+            <if test="title != null and title != ''">`title` like concat('%', #{title}, '%')</if>
+            <if test="status != null and status != ''">and status = #{status}</if>
+
+        </where>
+        order by id
+    </select>
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        insert into studio_project (`id`, `title`, `english_name`, `label`, `description`, `detail_one_label`, `detail_one_value`, `detail_two_label`, `detail_two_value`, `image_url`, `image_alt`, `status`, `create_by`, create_time)
+        values (#{id}, #{title}, #{englishName}, #{label}, #{description}, #{detailOneLabel}, #{detailOneValue}, #{detailTwoLabel}, #{detailTwoValue}, #{imageUrl}, #{imageAlt}, #{status}, #{createBy}, sysdate())
+    </insert>
+    <update id="update">
+        update studio_project set `title` = #{title}, `english_name` = #{englishName}, `label` = #{label}, `description` = #{description}, `detail_one_label` = #{detailOneLabel}, `detail_one_value` = #{detailOneValue}, `detail_two_label` = #{detailTwoLabel}, `detail_two_value` = #{detailTwoValue}, `image_url` = #{imageUrl}, `image_alt` = #{imageAlt}, `status` = #{status}, `update_by` = #{updateBy}, `update_time` = sysdate()
+        where id = #{id}
+    </update>
+    <delete id="deleteByIds">
+        delete from studio_project where id in <foreach item="id" collection="ids" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+</mapper>
