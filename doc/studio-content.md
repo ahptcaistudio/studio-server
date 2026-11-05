@@ -2,9 +2,9 @@
 
 ## 本地项目目录
 
-后端仓库：`D:\Repositories\studio-server`；前端仓库：`D:\Repositories\studio-web`。
+前后端仓库分别为 studio-server 和 studio-web。
 
-后端继续使用现有数据库和 Redis 配置，端口为 `11236`。`ruoyi.profile` 指向 `D:/Repositories/studio-server`，上传文件存放在该目录下的 `upload` 文件夹，公开资源地址仍使用 `/profile/upload/...`。从后端目录启动 `ruoyi-admin`，从前端目录执行 `npm ci`、`npm run dev`。迁移已有项目时不需要重新执行数据库初始化脚本。
+本地启动前，将后端仓库根目录的 `.env.example` 复制为 `.env`，填写 DB_URL、DB_USERNAME、DB_PASSWORD、REDIS_HOST 和 TOKEN_SECRET，再从后端仓库根目录启动。配置使用 Java Properties 的 KEY=VALUE 格式，不加引号；Windows 路径使用正斜杠。真实 `.env` 已被 Git 忽略，不打入 JAR。RUOYI_PROFILE 默认 ./data，保留旧图片时请指向原文件根目录。数据库初始化检查也读取该文件。Docker 部署仍使用服务器部署目录的 `.env`，由 Compose 传入容器环境变量。已有数据库无需重新初始化。
 
 - **基础设置 → 网站图标**：前台左上角及浏览器标签页共用。仅支持 SVG，建议上传正方形纯矢量图标，最大 5MB。SVG 不接受脚本、样式标签、内联样式或外部资源。为空或加载失败时回退到前端默认几何标识。其他图片仍支持 PNG/JPG/JPEG。
 - **企业项目**：独立维护深色展示板块的项目标题、项目英文名称、项目标签、项目介绍与合作理念、两组可选详情、项目图片及项目图片说明，不再复用首屏介绍。

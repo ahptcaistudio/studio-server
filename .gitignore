@@ -47,5 +47,7 @@ nbdist/
 !*/build/*.xml
 
 # Deployment secrets and generated artifacts
+/.env
+/data/
 /deploy/**/.env
 /deploy/**/ruoyi-admin.jar

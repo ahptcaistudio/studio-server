@@ -5,23 +5,30 @@ import java.sql.*;
 import java.util.*;
 import java.util.regex.*;
 public class StudioDatabaseInitCheck {
-    static String field(String yaml,String name){Matcher m=Pattern.compile("(?m)^\\s*"+name+":\\s*(.+)$").matcher(yaml);if(!m.find())throw new IllegalStateException("Missing configuration");return m.group(1).trim();}
+    static String requiredConfig(Properties config,String name){String value=System.getenv(name);if(value==null)value=config.getProperty(name);if(value==null||value.isBlank())throw new IllegalStateException("Missing configuration: "+name);return value;}
     static int count(Connection c,String sql)throws Exception{try(Statement s=c.createStatement();ResultSet r=s.executeQuery(sql)){r.next();return r.getInt(1);}}
     static void execute(Connection c,String sql)throws Exception{try(Statement s=c.createStatement()){s.execute(sql);}}
     public static void main(String[] args)throws Exception{
         Path backend = Path.of(args.length > 0 ? args[0] : ".").toAbsolutePath();
-        String config=Files.readString(backend.resolve("ruoyi-admin/src/main/resources/application-druid.yml"));
+        Properties config=new Properties();
+        Path localConfig=backend.resolve(".env");
+        if(Files.isRegularFile(localConfig)){
+            try(var reader=Files.newBufferedReader(localConfig)){config.load(reader);}
+        }
+        String dbUrl=requiredConfig(config,"DB_URL");
+        String dbUser=requiredConfig(config,"DB_USERNAME");
+        String dbPassword=requiredConfig(config,"DB_PASSWORD");
         String sql=Files.readString(backend.resolve("sql/studio.sql"));
         if(sql.contains("CREATE PROCEDURE")||sql.contains("DELIMITER"))throw new AssertionError("Expected direct SQL initialization");
         String schema="ai_studio_init_qa_"+UUID.randomUUID().toString().replace("-","");
         if(!schema.matches("ai_studio_init_qa_[a-f0-9]{32}"))throw new AssertionError("Unsafe test schema");
         Class.forName("com.mysql.cj.jdbc.Driver");
-        try(Connection admin=DriverManager.getConnection(field(config,"url"),field(config,"username"),field(config,"password"))){
+        try(Connection admin=DriverManager.getConnection(dbUrl,dbUser,dbPassword)){
             boolean created=false;
             try{
                 execute(admin,"create database `"+schema+"` character set utf8mb4");created=true;
-                Matcher url=Pattern.compile("(jdbc:mysql://[^/]+/)[^?]+(.*)").matcher(field(config,"url"));if(!url.matches())throw new AssertionError("Unknown database URL");
-                try(Connection db=DriverManager.getConnection(url.group(1)+schema+url.group(2)+"&allowMultiQueries=true",field(config,"username"),field(config,"password"))){
+                Matcher url=Pattern.compile("(jdbc:mysql://[^/]+/)[^?]+(.*)").matcher(dbUrl);if(!url.matches())throw new AssertionError("Unknown database URL");
+                try(Connection db=DriverManager.getConnection(url.group(1)+schema+url.group(2)+(url.group(2).isEmpty()?"?":"&")+"allowMultiQueries=true",dbUser,dbPassword)){
                     // 官方基础脚本只在本次创建的临时空库中执行，不触碰业务库。
                     for(String file:new String[]{"ry_20260417.sql","quartz.sql"}){
                         String base=Files.readString(backend.resolve("sql/"+file));
