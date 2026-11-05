@@ -25,8 +25,8 @@ services:
     command: ["java", "-jar", "/app/ruoyi-admin.jar", "--server.port=11236"]
     volumes:
       - ./ruoyi-admin.jar:/app/ruoyi-admin.jar:ro
-      - uploads:/data
-      - backend-logs:/home/ruoyi/logs
+      - ./uploads:/data
+      - ./backend-logs:/home/ruoyi/logs
     logging:
       driver: json-file
       options:
