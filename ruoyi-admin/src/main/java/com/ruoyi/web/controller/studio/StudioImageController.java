@@ -12,7 +12,7 @@ import com.ruoyi.system.service.impl.StudioImageService;
 @RequestMapping("/system/studio/images")
 public class StudioImageController extends BaseController {
     @Autowired private StudioImageService images;
-    @PreAuthorize("@ss.hasAnyPermi('studio:site:edit,studio:project:edit,studio:team:add,studio:team:edit,studio:competition:add,studio:competition:edit,studio:platform:add,studio:platform:edit')")
+    @PreAuthorize("@ss.hasAnyPermi('studio:site:edit,studio:project:add,studio:project:edit,studio:team:add,studio:team:edit,studio:competition:add,studio:competition:edit')")
     @PostMapping("/upload")
     public AjaxResult upload(MultipartFile file) throws Exception {
         AjaxResult result = success();
@@ -26,7 +26,7 @@ public class StudioImageController extends BaseController {
         result.put("fileName", images.uploadIcon(file, getUserId()));
         return result;
     }
-    @PreAuthorize("@ss.hasAnyPermi('studio:site:edit,studio:project:edit,studio:team:add,studio:team:edit,studio:competition:add,studio:competition:edit,studio:platform:add,studio:platform:edit')")
+    @PreAuthorize("@ss.hasAnyPermi('studio:site:edit,studio:project:add,studio:project:edit,studio:team:add,studio:team:edit,studio:competition:add,studio:competition:edit')")
     @PostMapping("/discard")
     public AjaxResult discard(@RequestBody List<String> resources) {
         return success(images.discard(resources, getUserId()));

@@ -7,7 +7,7 @@ import org.springframework.stereotype.Service;
 import com.ruoyi.system.domain.studio.*;
 import com.ruoyi.system.mapper.studio.*;
 
-/** 六张独立业务表聚合为公开展示接口；不再读取通用内容表或手工统计。 */
+/** 五张独立业务表聚合为公开展示接口；不再读取通用内容表或手工统计。 */
 @Service
 public class StudioPublicService {
     private static final Logger log = LoggerFactory.getLogger(StudioPublicService.class);
@@ -16,11 +16,10 @@ public class StudioPublicService {
     private final StudioMemberMapper members;
     private final StudioCompetitionMapper competitions;
     private final StudioResearchMapper research;
-    private final StudioPlatformMapper platforms;
     public StudioPublicService(StudioSiteMapper sites, StudioProjectMapper projects, StudioMemberMapper members,
-            StudioCompetitionMapper competitions, StudioResearchMapper research, StudioPlatformMapper platforms) {
+            StudioCompetitionMapper competitions, StudioResearchMapper research) {
         this.sites = sites; this.projects = projects; this.members = members;
-        this.competitions = competitions; this.research = research; this.platforms = platforms;
+        this.competitions = competitions; this.research = research;
     }
     private static Map<String, Object> item(Object... pairs) {
         Map<String, Object> map = new LinkedHashMap<>();
@@ -31,14 +30,6 @@ public class StudioPublicService {
         return value == null || value.isBlank() ? fallback : value;
     }
     private static <T extends StudioRecord> T published(T filter) { filter.setStatus("0"); return filter; }
-    private static List<Map<String, Object>> details(String firstLabel, String firstValue, String secondLabel, String secondValue) {
-        List<Map<String, Object>> list = new ArrayList<>();
-        if (!text(firstLabel, "").isEmpty() || !text(firstValue, "").isEmpty())
-            list.add(item("label", text(firstLabel, "详情"), "value", text(firstValue, "待补充")));
-        if (!text(secondLabel, "").isEmpty() || !text(secondValue, "").isEmpty())
-            list.add(item("label", text(secondLabel, "详情"), "value", text(secondValue, "待补充")));
-        return list;
-    }
     private static void media(Map<String, Object> media, String key, String url, String alt, String title) {
         if (url != null && !url.isBlank()) media.put(key, item("url", url, "alt", alt, "title", title));
     }
@@ -55,20 +46,18 @@ public class StudioPublicService {
     private Map<String, Object> readPage() {
         StudioSite site = sites.selectById(1L);
         if (site == null) throw new IllegalStateException("请先执行工作室初始化脚本");
-        StudioProject project = projects.selectById(1L);
+        List<StudioProject> projectRows = projects.selectList(published(new StudioProject()));
         List<StudioMember> team = members.selectList(published(new StudioMember()));
         List<StudioCompetition> competitionRows = competitions.selectList(published(new StudioCompetition()));
         List<StudioResearch> researchRows = research.selectList(published(new StudioResearch()));
-        List<StudioPlatform> platformRows = platforms.selectList(published(new StudioPlatform()));
         Map<String, Object> media = new LinkedHashMap<>();
         media(media, "hero", site.getHeroImageUrl(), site.getHeroImageAlt(), "工作室全景 · Overview");
-        boolean projectVisible = project != null && "0".equals(project.getStatus());
-        Map<String, Object> projectBlock = item("visible", false, "label", "", "title", "", "englishTitle", "", "description", "", "details", Collections.emptyList());
-        if (projectVisible) {
-            projectBlock = item("visible", true, "label", project.getLabel(), "title", project.getTitle(),
-                    "englishTitle", project.getEnglishName(), "description", project.getDescription(),
-                    "details", details(project.getDetailOneLabel(), project.getDetailOneValue(), project.getDetailTwoLabel(), project.getDetailTwoValue()));
-            media(media, "project", project.getImageUrl(), project.getImageAlt(), "企业项目 · Enterprise Projects");
+        List<Map<String, Object>> projectItems = new ArrayList<>();
+        for (StudioProject row : projectRows) {
+            String key = "project-" + row.getId();
+            projectItems.add(item("id", row.getId(), "title", row.getTitle(), "partner", row.getPartner(),
+                    "date", row.getDateLabel(), "type", row.getLabel(), "description", row.getDescription(), "mediaKey", key));
+            media(media, key, row.getImageUrl(), row.getImageAlt(), row.getTitle());
         }
         List<Map<String, Object>> teamItems = new ArrayList<>();
         for (StudioMember row : team) teamItems.add(item("id", row.getId(), "name", row.getName(), "role", row.getRole(),
@@ -82,14 +71,6 @@ public class StudioPublicService {
         List<Map<String, Object>> researchItems = new ArrayList<>();
         for (StudioResearch row : researchRows) researchItems.add(item("id", row.getId(), "title", row.getTitle(),
                 "type", row.getCategory(), "description", row.getDescription()));
-        List<Map<String, Object>> platformItems = new ArrayList<>();
-        for (StudioPlatform row : platformRows) {
-            String key = "platform-" + row.getId();
-            platformItems.add(item("id", row.getId(), "label", row.getCategory(), "title", row.getTitle(),
-                    "description", row.getDescription(), "mediaKey", key, "imageTitle", text(row.getImageAlt(), row.getTitle()),
-                    "details", details(row.getDetailOneLabel(), row.getDetailOneValue(), row.getDetailTwoLabel(), row.getDetailTwoValue())));
-            media(media, key, row.getImageUrl(), row.getImageAlt(), row.getTitle());
-        }
         String title = text(site.getStudioName(), "人工智能工作室");
         List<String> lines = title.endsWith("工作室") && title.length() > 3
                 ? Arrays.asList(title.substring(0, title.length() - 3), "工作室") : Collections.singletonList(title);
@@ -101,6 +82,6 @@ public class StudioPublicService {
                         stat("students", "学生成员", team.stream().filter(row -> "student".equals(row.getTeamGroup())).count()),
                         stat("competitions", "竞赛成果", competitionRows.size()), stat("research", "教研成果", researchRows.size())),
                 "team", teamItems, "competitions", competitionItems, "awards", researchItems,
-                "project", projectBlock, "platforms", platformItems, "media", media);
+                "projects", projectItems, "media", media);
     }
 }

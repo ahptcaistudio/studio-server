@@ -65,13 +65,11 @@ public class StudioArchitectureCheck {
                 String response = http.send(HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/system/studio/"+module.getKey()+path)).GET().build(),HttpResponse.BodyHandlers.ofString()).body();
                 check(response.contains("401"), module.getKey()+" admin API requires authentication");
             }
-            check(jdbc.queryForObject("select count(*) from information_schema.tables where table_schema=database() and table_name in ('studio_site','studio_project','studio_member','studio_competition','studio_research','studio_platform')",Integer.class)==6,"six independent tables");
+            check(jdbc.queryForObject("select count(*) from information_schema.tables where table_schema=database() and table_name in ('studio_site','studio_partnership','studio_member','studio_competition','studio_research')",Integer.class)==5,"five independent tables");
             check(jdbc.queryForObject("select count(*) from information_schema.tables where table_schema=database() and (table_name='studio_content' or table_name like '%backup%')",Integer.class)==0,"no legacy table or backup tables");
             check(jdbc.queryForObject("select count(*) from information_schema.columns where table_schema=database() and table_name like 'studio_%' and column_name in ('content_type','content_key','value_text','unit','studio_image_url')",Integer.class)==0,"no legacy mixed fields");
             StudioSite fixed = service.get(StudioModule.SITE,1L);
             rejected(()->service.insert(StudioModule.SITE,fixed),"site cannot be duplicated");
-            rejected(()->service.delete(StudioModule.PROJECT,new Long[]{1L}),"project cannot be deleted");
-            rejected(()->service.get(StudioModule.PROJECT,2L),"singleton rejects non-fixed ID");
             StudioMember invalid = new StudioMember(); invalid.setName("test");invalid.setTeamGroup("invalid");
             check(!validator.validate(invalid).isEmpty(),"invalid team group rejected by validation");
             invalid.setTeamGroup("teacher");invalid.setName(" ");
@@ -93,19 +91,17 @@ public class StudioArchitectureCheck {
                     StudioCompetition first = new StudioCompetition();first.setName("First competition");first.setSortNum(1);first.setStatus("0");service.insert(StudioModule.COMPETITION,first);
                     StudioCompetition hiddenCompetition = new StudioCompetition();hiddenCompetition.setName("Hidden competition");hiddenCompetition.setStatus("1");service.insert(StudioModule.COMPETITION,hiddenCompetition);
                     StudioResearch research = new StudioResearch();research.setTitle("Test research");research.setCategory("测试");research.setStatus("0");service.insert(StudioModule.AWARD,research);
-                    StudioPlatform platform = new StudioPlatform();platform.setTitle("Test platform");platform.setCategory("测试");platform.setStatus("0");service.insert(StudioModule.PLATFORM,platform);
                     Map<String,Object> page = publicService.getPage();
                     check("1".equals(count(page,"teachers")),"teacher statistic is automatic");
                     check("1".equals(count(page,"students")),"hidden students excluded from statistics");
                     check("2".equals(count(page,"competitions")),"competition statistic is automatic and filters hidden records");
                     check("1".equals(count(page,"research")),"research statistic is automatic");
                     check("First competition".equals(((Map<?,?>)((List<?>)page.get("competitions")).get(0)).get("name")),"public records follow sort order");
-                    StudioProject project = service.get(StudioModule.PROJECT,1L);project.setTitle("Independent project");project.setDescription("Independent description");service.update(StudioModule.PROJECT,project);
-                    check("Independent project".equals(block(publicService.getPage(),"project").get("title")),"project is independently editable");
+                    StudioProject project = new StudioProject();project.setTitle("Independent project");project.setPartner("Test partner");project.setDescription("Independent description");service.insert(StudioModule.PROJECT,project);
+                    check(((List<?>)publicService.getPage().get("projects")).stream().anyMatch(row -> project.getId().equals(((Map<?,?>)row).get("id")) && "Test partner".equals(((Map<?,?>)row).get("partner"))),"published partnership is listed");
                     check(!"Independent description".equals(block(publicService.getPage(),"hero").get("intro")),"project introduction does not change hero");
                     project.setStatus("1");service.update(StudioModule.PROJECT,project);page=publicService.getPage();
-                    check(Boolean.FALSE.equals(block(page,"project").get("visible")),"whole project block can be hidden");
-                    check(((List<?>)page.get("platforms")).size()==1,"project visibility does not affect platforms");
+                    check(((List<?>)page.get("projects")).stream().noneMatch(row -> project.getId().equals(((Map<?,?>)row).get("id"))),"hidden partnership is excluded");
                     check(block(page,"hero").get("railText").toString().endsWith("真代码交付"),"four-part rail slogan retained");
                     // 在所有支持图片的表中验证引用；隐藏引用同样保护图片。
                     try {
@@ -113,12 +109,12 @@ public class StudioArchitectureCheck {
                         String resource="/profile/upload/studio/1/"+folder.getFileName()+"/shared.png";
                         fixed.setLogoUrl(resource);service.update(StudioModule.SITE,fixed);
                         hidden.setImageUrl(resource);service.update(StudioModule.TEAM,hidden);
-                        platform.setImageUrl(resource);platform.setStatus("1");service.update(StudioModule.PLATFORM,platform);
+                        project.setImageUrl(resource);project.setStatus("1");service.update(StudioModule.PROJECT,project);
                         check(resource.equals(block(publicService.getPage(),"site").get("logoUrl")),"site logo feeds public API");
                         check(images.discard(List.of(resource),1L)==0 && Files.exists(picture),"shared and hidden references prevent deletion");
                         fixed.setLogoUrl("");service.update(StudioModule.SITE,fixed);check(Files.exists(picture),"removing logo keeps other references");
-                        service.delete(StudioModule.TEAM,new Long[]{hidden.getId()});check(Files.exists(picture),"remaining platform reference protects picture");
-                        platform.setImageUrl("");service.update(StudioModule.PLATFORM,platform);check(!Files.exists(picture),"last reference removal deletes picture immediately");
+                        service.delete(StudioModule.TEAM,new Long[]{hidden.getId()});check(Files.exists(picture),"remaining partnership reference protects picture");
+                        project.setImageUrl("");service.update(StudioModule.PROJECT,project);check(!Files.exists(picture),"last reference removal deletes picture immediately");
                         Path unused=folder.resolve("unused.png");Files.write(unused,new byte[]{1});
                         String unusedResource="/profile/upload/studio/1/"+folder.getFileName()+"/unused.png";
                         rejected(()->images.discard(List.of(unusedResource),2L),"cannot discard another user's upload");
@@ -127,9 +123,9 @@ public class StudioArchitectureCheck {
                     } catch(Exception exception) { throw new IllegalStateException(exception); }
                     service.delete(StudioModule.COMPETITION,new Long[]{competition.getId(),first.getId(),hiddenCompetition.getId()});
                     service.delete(StudioModule.AWARD,new Long[]{research.getId()});
-                    service.delete(StudioModule.PLATFORM,new Long[]{platform.getId()});
+                    service.delete(StudioModule.PROJECT,new Long[]{project.getId()});
                     rejected(()->service.get(StudioModule.AWARD,research.getId()),"deleted research is not readable");
-                    rejected(()->jdbc.update("insert into studio_project (id,title,status) values (2,'invalid','0')"),"database enforces singleton ID");
+                    rejected(()->jdbc.update("insert into studio_partnership (title,sort_num,status) values ('invalid',-1,'0')"),"database enforces partnership sort range");
                     rejected(()->jdbc.update("insert into studio_member (name,team_group,status) values ('invalid','other','0')"),"database enforces team group");
                     rejected(()->jdbc.update("insert into studio_research (title,status) values ('invalid','9')"),"database enforces status");
                     return null;
@@ -141,7 +137,7 @@ public class StudioArchitectureCheck {
             check(service.list(StudioModule.TEAM,new StudioMember()).isEmpty(),"test members rolled back");
             check(service.list(StudioModule.COMPETITION,new StudioCompetition()).isEmpty(),"test competitions rolled back");
             check(service.list(StudioModule.AWARD,new StudioResearch()).isEmpty(),"test research rolled back");
-            check(service.list(StudioModule.PLATFORM,new StudioPlatform()).isEmpty(),"test platforms rolled back");
+            check(service.list(StudioModule.PROJECT,new StudioProject()).isEmpty(),"test partnerships rolled back");
             check("0".equals(count(publicService.getPage(),"research")),"fresh statistics restored");
             String uploaded = images.upload(picture("architecture-check.png",68),1L);
             images.validateImages(List.of(uploaded));
