@@ -1,6 +1,4 @@
 package com.ruoyi.system.domain.studio;
-import java.util.Arrays;
-import java.util.Collection;
 import jakarta.validation.constraints.*;
 import com.ruoyi.common.xss.Xss;
 /** 教研成果，对应独立表 studio_research。 */
