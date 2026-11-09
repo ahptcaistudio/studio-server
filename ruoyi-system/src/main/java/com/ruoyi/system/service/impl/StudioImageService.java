@@ -37,9 +37,9 @@ public class StudioImageService
 
     private String upload(MultipartFile file, Long userId, boolean icon) throws Exception
     {
-        if (file.isEmpty() || file.getSize() > 5 * 1024 * 1024L)
+        if (file.isEmpty() || file.getSize() > 100 * 1024 * 1024L)
         {
-            throw new ServiceException("图片不能为空且不能超过5MB");
+            throw new ServiceException("图片不能为空且不能超过100MB");
         }
         if (icon)
         {
