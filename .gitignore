@@ -51,3 +51,7 @@ nbdist/
 /data/
 /deploy/**/.env
 /deploy/**/ruoyi-admin.jar
+/deploy/**/web/
+/deploy/**/backend-logs/
+/deploy/**/bundle/
+/deploy/**/*.sql.gz

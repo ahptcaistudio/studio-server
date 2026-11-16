@@ -23,11 +23,11 @@ java -jar ruoyi-admin/target/ruoyi-admin.jar
 
 Maven 生成包含运行依赖的 Spring Boot 可执行包 `ruoyi-admin/target/ruoyi-admin.jar`。推送代码后，GitHub Actions 会自动构建。在该次运行的 **Artifacts** 区域下载 `backend-jar`，解压 `backend-jar.zip` 可得到 `ruoyi-admin.jar`。
 
-使用仓库提供的 Compose 配置部署时：
+`deploy/` 提供前后端合一的 Docker Compose 部署配置：
 
-1. 将 `ruoyi-admin.jar` 放入 `deploy/`。
-2. 在 `deploy/.env` 中配置容器可访问的 MySQL、Redis 地址和令牌密钥。变量见 [Compose 配置](deploy/docker-compose.yml)。
-3. 进入 `deploy/` 并执行 `docker compose up -d`。Compose 映射 `11236` 端口，并通过 Docker 数据卷保存上传文件和后端日志。
+1. 将后端 `ruoyi-admin.jar` 放入 `deploy/`，将前端构建产物 `dist/`（或 `frontend-dist.zip` 解压后的文件）放入 `deploy/web/`，确保 `index.html` 位于 `deploy/web/` 下。
+2. 将 [deploy/.env.example](deploy/.env.example) 复制为 `deploy/.env`，配置容器可访问的 MySQL、Redis 地址和令牌密钥（`BACKEND_URL` 默认通过 Compose 内部网络指向 `http://backend:11236`）。变量见 [Compose 配置](deploy/docker-compose.yml)。
+3. 进入 `deploy/` 并执行 `docker compose up -d` 即可一键启动前后端服务。Nginx 默认监听 `80` 端口并将 `/prod-api/` 转发给后端（`11236` 端口），后端日志保存在 `deploy/backend-logs/`。
 
 ## 数据库初始化说明
 
