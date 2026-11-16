@@ -11,6 +11,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.ruoyi.common.config.RuoYiConfig;
@@ -18,6 +19,7 @@ import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.file.FileUploadUtils;
 import com.ruoyi.common.utils.file.FileUtils;
+import com.ruoyi.common.utils.file.MinioUtils;
 import com.ruoyi.framework.config.ServerConfig;
 
 /**
@@ -69,53 +71,54 @@ public class CommonController
     }
 
     /**
-     * 通用上传请求（单个）
+     * 通用上传请求（单个，走对象存储反代流式上传，按表名/业务分类归属，无时间层级）
      */
     @PostMapping("/upload")
-    public AjaxResult uploadFile(MultipartFile file) throws Exception
+    public AjaxResult uploadFile(MultipartFile file, @RequestParam(value = "tableName", required = false) String tableName) throws Exception
     {
         try
         {
-            // 上传文件路径
-            String filePath = RuoYiConfig.getUploadPath();
-            // 上传并返回新文件名称
-            String fileName = FileUploadUtils.upload(filePath, file);
-            String url = serverConfig.getUrl() + fileName;
+            if (file == null || file.isEmpty())
+            {
+                return AjaxResult.error("上传文件不能为空");
+            }
+            String category = StringUtils.isNotEmpty(tableName) ? tableName : "common";
+            // 上传反代：按表的类型分类流式写入 RustFS/MinIO，并返回下载直连 URL
+            String publicUrl = MinioUtils.uploadFile(file, category);
+
             AjaxResult ajax = AjaxResult.success();
-            ajax.put("url", url);
-            ajax.put("fileName", fileName);
-            ajax.put("newFileName", FileUtils.getName(fileName));
+            ajax.put("url", publicUrl);
+            ajax.put("fileName", publicUrl);
+            ajax.put("newFileName", FileUtils.getName(publicUrl));
             ajax.put("originalFilename", file.getOriginalFilename());
             return ajax;
         }
         catch (Exception e)
         {
+            log.error("上传文件到对象存储失败", e);
             return AjaxResult.error(e.getMessage());
         }
     }
 
     /**
-     * 通用上传请求（多个）
+     * 通用上传请求（多个，走对象存储反代流式上传）
      */
     @PostMapping("/uploads")
-    public AjaxResult uploadFiles(List<MultipartFile> files) throws Exception
+    public AjaxResult uploadFiles(List<MultipartFile> files, @RequestParam(value = "tableName", required = false) String tableName) throws Exception
     {
         try
         {
-            // 上传文件路径
-            String filePath = RuoYiConfig.getUploadPath();
+            String category = StringUtils.isNotEmpty(tableName) ? tableName : "common";
             List<String> urls = new ArrayList<String>();
             List<String> fileNames = new ArrayList<String>();
             List<String> newFileNames = new ArrayList<String>();
             List<String> originalFilenames = new ArrayList<String>();
             for (MultipartFile file : files)
             {
-                // 上传并返回新文件名称
-                String fileName = FileUploadUtils.upload(filePath, file);
-                String url = serverConfig.getUrl() + fileName;
-                urls.add(url);
-                fileNames.add(fileName);
-                newFileNames.add(FileUtils.getName(fileName));
+                String publicUrl = MinioUtils.uploadFile(file, category);
+                urls.add(publicUrl);
+                fileNames.add(publicUrl);
+                newFileNames.add(FileUtils.getName(publicUrl));
                 originalFilenames.add(file.getOriginalFilename());
             }
             AjaxResult ajax = AjaxResult.success();
@@ -127,6 +130,7 @@ public class CommonController
         }
         catch (Exception e)
         {
+            log.error("批量上传文件到对象存储失败", e);
             return AjaxResult.error(e.getMessage());
         }
     }

@@ -14,16 +14,20 @@ public class StudioImageController extends BaseController {
     @Autowired private StudioImageService images;
     @PreAuthorize("@ss.hasAnyPermi('studio:site:edit,studio:project:add,studio:project:edit,studio:team:add,studio:team:edit,studio:competition:add,studio:competition:edit')")
     @PostMapping("/upload")
-    public AjaxResult upload(MultipartFile file) throws Exception {
+    public AjaxResult upload(MultipartFile file, @RequestParam(value = "module", required = false) String module) throws Exception {
+        String url = images.upload(file, getUserId(), module);
         AjaxResult result = success();
-        result.put("fileName", images.upload(file, getUserId()));
+        result.put("fileName", url);
+        result.put("url", url);
         return result;
     }
     @PreAuthorize("@ss.hasPermi('studio:site:edit')")
     @PostMapping("/upload-icon")
     public AjaxResult uploadIcon(MultipartFile file) throws Exception {
+        String url = images.uploadIcon(file, getUserId());
         AjaxResult result = success();
-        result.put("fileName", images.uploadIcon(file, getUserId()));
+        result.put("fileName", url);
+        result.put("url", url);
         return result;
     }
     @PreAuthorize("@ss.hasAnyPermi('studio:site:edit,studio:project:add,studio:project:edit,studio:team:add,studio:team:edit,studio:competition:add,studio:competition:edit')")

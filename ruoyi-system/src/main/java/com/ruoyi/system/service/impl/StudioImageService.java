@@ -1,150 +1,225 @@
 package com.ruoyi.system.service.impl;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
+import java.io.InputStream;
 import java.util.Collection;
-import com.ruoyi.system.service.support.StudioSvgValidator;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
-import com.ruoyi.common.config.RuoYiConfig;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.file.FileUploadUtils;
+import com.ruoyi.common.utils.file.MinioUtils;
 import com.ruoyi.system.mapper.studio.StudioImageMapper;
+import com.ruoyi.system.service.support.StudioSvgValidator;
 
-/** 工作室图片生命周期。未使用图片直接删除，不执行定时清理。 */
+/**
+ * 工作室图片生命周期服务
+ * 架构规范：下载直连，上传反代
+ * 存储结构：按表的类型分类，完全不按时间 (如 studio_site, studio_project, studio_team_member 等)
+ * 
+ * @author ruoyi
+ */
 @Service
 public class StudioImageService
 {
     private static final Logger log = LoggerFactory.getLogger(StudioImageService.class);
+
+    private static final Map<String, String> MODULE_TABLE_MAP = Map.of(
+            "site", "studio_site",
+            "project", "studio_project",
+            "team", "studio_team_member",
+            "competition", "studio_competition",
+            "award", "studio_research",
+            "research", "studio_research",
+            "partnership", "studio_partnership"
+    );
 
     @Autowired
     private StudioImageMapper contentMapper;
 
     public synchronized String upload(MultipartFile file, Long userId) throws Exception
     {
-        return upload(file, userId, false);
+        return upload(file, userId, null, false);
+    }
+
+    public synchronized String upload(MultipartFile file, Long userId, String module) throws Exception
+    {
+        return upload(file, userId, module, false);
     }
 
     public synchronized String uploadIcon(MultipartFile file, Long userId) throws Exception
     {
-        return upload(file, userId, true);
+        return upload(file, userId, "site", true);
     }
 
-    private String upload(MultipartFile file, Long userId, boolean icon) throws Exception
+    /**
+     * 上传反代：按表的类型归类流式写入对象存储，并返回公开直链
+     */
+    private String upload(MultipartFile file, Long userId, String module, boolean icon) throws Exception
     {
-        if (file.isEmpty() || file.getSize() > 100 * 1024 * 1024L)
+        if (file == null || file.isEmpty() || file.getSize() > 100 * 1024 * 1024L)
         {
             throw new ServiceException("图片不能为空且不能超过100MB");
         }
+        String extension = FileUploadUtils.getExtension(file);
         if (icon)
         {
-            if (!"svg".equalsIgnoreCase(FileUploadUtils.getExtension(file)))
+            if (!"svg".equalsIgnoreCase(extension))
+            {
                 throw new ServiceException("网站图标仅支持 SVG 格式");
-            try (java.io.InputStream input = file.getInputStream())
+            }
+            try (InputStream input = file.getInputStream())
             {
                 StudioSvgValidator.validate(input);
             }
         }
-        return FileUploadUtils.upload(RuoYiConfig.getUploadPath() + "/studio/" + userId,
-                file, icon ? new String[] { "svg" } : new String[] { "png", "jpg", "jpeg" }, true);
+        else
+        {
+            if (!FileUploadUtils.isAllowedExtension(extension, new String[] { "png", "jpg", "jpeg" }))
+            {
+                throw new ServiceException("只允许上传 png、jpg、jpeg 格式图片");
+            }
+        }
+
+        // 解析表类型分类目录 (如 studio_project, studio_site)
+        String category = resolveCategory(module);
+
+        // 上传反代：直接按表类型分类存放，无时间层级
+        return MinioUtils.uploadFile(file, category);
     }
 
-    /** 取消表单只允许删除当前用户通过工作室上传接口上传的未使用图片。 */
+    private String resolveCategory(String module)
+    {
+        if (StringUtils.isEmpty(module))
+        {
+            return "studio";
+        }
+        String clean = module.trim().toLowerCase();
+        return MODULE_TABLE_MAP.getOrDefault(clean, clean.startsWith("studio_") ? clean : "studio_" + clean);
+    }
+
+    /** 
+     * 取消表单清理未保存的图片
+     */
     public synchronized int discard(Collection<String> resources, Long userId)
     {
-        if (resources == null || resources.size() > 100)
+        if (resources == null || resources.isEmpty())
+        {
+            return 0;
+        }
+        if (resources.size() > 100)
         {
             throw new ServiceException("图片清理参数不合法");
-        }
-        String prefix = "/profile/upload/studio/" + userId + "/";
-        for (String resource : resources)
-        {
-            if (resource == null || !resource.startsWith(prefix) || resource.contains("..")
-                    || resource.contains("\\") || resource.contains("%"))
-            {
-                throw new ServiceException("只能清理本人上传的工作室图片");
-            }
         }
         int deleted = 0;
         for (String resource : resources)
         {
-            if (deleteUnusedImage(resource)) deleted++;
+            if (deleteUnusedImage(resource))
+            {
+                deleted++;
+            }
         }
         return deleted;
     }
 
-    /** 调用者提供从数据库读取的旧图片地址，客户端不能直接提交任意旧文件删除。 */
+    /** 
+     * 保存成功后物理删除旧的无用图片引用
+     */
     public synchronized void deleteUnused(Collection<String> resources)
     {
+        if (resources == null || resources.isEmpty())
+        {
+            return;
+        }
         for (String resource : resources)
         {
             try
             {
                 deleteUnusedImage(resource);
             }
-            catch (RuntimeException exception)
+            catch (Exception exception)
             {
-                log.warn("内容已保存，工作室图片删除失败：{}", resource, exception);
+                log.warn("工作室旧图片物理删除失败：{}", resource, exception);
             }
         }
     }
 
-    /** 防止并发清理后，又把已经删除的工作室图片保存为新引用。 */
+    /** 
+     * 保存前校验图片对象是否真实存在，防并发篡改与非法伪造
+     */
     public synchronized void validateImages(Collection<String> resources)
     {
+        if (resources == null || resources.isEmpty())
+        {
+            return;
+        }
         for (String resource : resources)
         {
-            if (resource == null || !resource.startsWith("/profile/upload/studio/")) continue;
-            Path profile = Path.of(RuoYiConfig.getProfile()).toAbsolutePath().normalize();
-            Path upload = profile.resolve("upload/studio");
-            Path source = profile.resolve(resource.substring("/profile/".length())).normalize();
-            try
+            if (StringUtils.isEmpty(resource))
             {
-                if (resource.contains("..") || resource.contains("\\") || resource.contains("%")
-                        || !source.startsWith(upload) || !Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)
-                        || !source.toRealPath().startsWith(upload.toRealPath()))
-                {
-                    throw new ServiceException("工作室图片不存在，请重新上传");
-                }
+                continue;
             }
-            catch (IOException exception)
+            String objectKey = MinioUtils.extractObjectKey(resource);
+            if (objectKey == null || objectKey.contains("..") || objectKey.contains("\\"))
             {
                 throw new ServiceException("工作室图片不可用，请重新上传");
+            }
+            if (!MinioUtils.checkObjectExists(objectKey))
+            {
+                throw new ServiceException("工作室图片不存在，请重新上传");
+            }
+            // 若是 SVG 图标，流式校验安全性
+            if (objectKey.toLowerCase().endsWith(".svg"))
+            {
+                try (InputStream input = MinioUtils.getObject(objectKey))
+                {
+                    StudioSvgValidator.validate(input);
+                }
+                catch (ServiceException e)
+                {
+                    throw e;
+                }
+                catch (Exception e)
+                {
+                    throw new ServiceException("SVG 图标安全校验未通过，请重新上传");
+                }
             }
         }
     }
 
     private boolean deleteUnusedImage(String resource)
     {
-        if (resource == null || !resource.startsWith("/profile/upload/")
-                || resource.contains("..") || resource.contains("\\") || resource.contains("%"))
+        if (StringUtils.isEmpty(resource))
+        {
+            return false;
+        }
+        String objectKey = MinioUtils.extractObjectKey(resource);
+        if (objectKey == null || objectKey.contains("..") || objectKey.contains("\\"))
         {
             return false;
         }
         try
         {
-            // 包括隐藏内容及用户头像；仍有引用的文件不动。
-            if (contentMapper.countImageReferences(resource) > 0) return false;
-            Path profile = Path.of(RuoYiConfig.getProfile()).toAbsolutePath().normalize();
-            Path upload = profile.resolve("upload");
-            Path source = profile.resolve(resource.substring("/profile/".length())).normalize();
-            if (!source.startsWith(upload) || !Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) return false;
-            Path realUpload = upload.toRealPath();
-            Path realSource = source.toRealPath();
-            if (!realSource.startsWith(realUpload)) return false;
-            Files.delete(source);
-            log.info("工作室未使用图片已永久删除：{}", resource);
+            // 数据库仍有引用的图片坚决不删
+            if (contentMapper.countImageReferences(resource) > 0)
+            {
+                return false;
+            }
+            if (!MinioUtils.checkObjectExists(objectKey))
+            {
+                return false;
+            }
+            MinioUtils.removeObject(objectKey);
+            log.info("工作室未使用对象存储图片已彻底销毁：{}", resource);
             return true;
         }
-        catch (IOException | RuntimeException exception)
+        catch (Exception exception)
         {
-            log.warn("工作室图片删除失败，文件保留：{}", resource, exception);
-            throw new ServiceException("图片删除失败，文件仍保留，请检查后端日志");
+            log.warn("工作室图片删除失败：{}", resource, exception);
+            throw new ServiceException("图片删除失败，请检查后端存储日志");
         }
     }
 }
