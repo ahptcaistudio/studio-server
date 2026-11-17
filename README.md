@@ -8,7 +8,7 @@
 
 准备 JDK 17 或 21、Maven、MySQL 和 Redis。GitHub Actions 使用 JDK 17，Docker 部署使用 Java 21。
 
-1. 创建字符集为 `utf8mb4` 的空数据库，依次执行 [若依基础脚本](sql/ry_20260417.sql)、[Quartz 脚本](sql/quartz.sql) 和 [工作室脚本](sql/studio.sql)。已有环境请先查看[数据库初始化说明](#数据库初始化说明)。
+1. 创建字符集为 `utf8mb4` 的空数据库，依次执行 [后台基础脚本](sql/ry_20260417.sql)、[Quartz 脚本](sql/quartz.sql) 和 [工作室脚本](sql/studio.sql)。已有环境请先查看[数据库初始化说明](#数据库初始化说明)。
 2. 将仓库根目录的 [.env.example](.env.example) 复制为 `.env`，填写 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`、`REDIS_HOST`、`TOKEN_SECRET` 等配置。配置使用 Java Properties 的 `KEY=VALUE` 格式，值直接填写，Windows 路径使用正斜杠。`RUOYI_PROFILE` 默认是 `./data`。如需读取已有图片，将它指向包含 `upload/` 的目录。后端从仓库根目录读取本地 `.env`，该文件已被 Git 忽略且位于 JAR 外。
 3. 在仓库根目录构建并启动：
 
@@ -31,7 +31,9 @@ Maven 生成包含运行依赖的 Spring Boot 可执行包 `ruoyi-admin/target/r
 
 ## 数据库初始化说明
 
-首次安装在空库执行上述三份脚本。脚本使用当前选中的数据库，例如先执行 `CREATE DATABASE ai_studio CHARACTER SET utf8mb4;`，再选择 `ai_studio` 导入。若依基础脚本和 Quartz 脚本包含删表操作，仅用于新库。
+首次安装在空库执行上述三份脚本。脚本使用当前选中的数据库，例如先执行 `CREATE DATABASE ai_studio CHARACTER SET utf8mb4;`，再选择 `ai_studio` 导入。后台基础脚本和 Quartz 脚本包含删表操作，仅用于新库。
+
+后台默认部门和岗位使用学校、人工智能工作室及团队分组名称，不预填负责人和联系方式。管理员登录名仍为 `admin`，昵称为「工作室管理员」；演示账号改为 `studio_demo`，默认停用。原有初始密码不变。已移除若依官网菜单，不预置公告内容，管理员可在后台按需发布。
 
 若已有若依和 Quartz 表且尚未安装工作室模块，可单独执行 `sql/studio.sql`。该脚本会重建五张工作室表和固定编号的菜单，重新赋予管理员工作室权限。重复执行会清空已有工作室内容，其他角色需要重新授权。磁盘图片会保留。执行前先确认目标库并备份，DDL 失败时只能分步恢复。数据库账号需要建表、删表和读写菜单数据的权限。
 
@@ -79,7 +81,7 @@ Maven 生成包含运行依赖的 Spring Boot 可执行包 `ruoyi-admin/target/r
 
 `ruoyi-admin/src/test/java/com/ruoyi/studio/StudioArchitectureCheck.java` 是可在 IDEA 直接运行的实际数据库集成检查，不依赖 JUnit。应在空业务表或专用测试库运行；测试记录通过事务回滚，图片检查仅操作本次生成的临时图片。覆盖接口鉴权、独立表、固定配置、参数校验、自动统计、排序、隐藏、跨表图片引用及即时清理。
 
-`StudioDatabaseInitCheck.java` 验证三份脚本的初始化顺序。工作目录设为后端仓库根目录，或将根目录作为第一个参数传入。它创建名称带随机后缀的临时测试库，依次执行若依、Quartz 和工作室脚本，核对系统用户及菜单保留，并验证重复初始化会重置工作室数据且不会重复添加菜单。最后删除本次创建的测试库，不修改当前业务库；测试账号需具备创建和删除测试数据库的权限。
+`StudioDatabaseInitCheck.java` 验证三份脚本的初始化顺序。工作目录设为后端仓库根目录，或将根目录作为第一个参数传入。它创建名称带随机后缀的临时测试库，依次执行后台基础、Quartz 和工作室脚本，核对系统用户及菜单保留，并验证重复初始化会重置工作室数据且不会重复添加菜单。最后删除本次创建的测试库，不修改当前业务库；测试账号需具备创建和删除测试数据库的权限。
 
 ## 技术栈与许可
 
